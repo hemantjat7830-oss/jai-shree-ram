@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hanuman Dhaba – Live Sync Ordering (OMS)</title>
+  <style>
+    :root {
+      --bg: #fffaf2;
+      --card: #ffffff;
+      --ink: #24170c;
+      --muted: #6e5846;
+      --accent: #d95d1a;
+      --accent-dark: #a8420c;
+      --border: #eadbc8;
+      --ok: #15803d;
+      --warn: #b45309;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--ink); line-height: 1.5; }
+    header {
+      background: linear-gradient(135deg, #3a1c0a, #7c2d12);
+      color: #fff; padding: 1rem 1.5rem;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;
+    }
+    .brand { display: flex; align-items: center; gap: 0.75rem; cursor: pointer; user-select: none; }
+    .emblem {
+      width: 44px; height: 44px; border-radius: 50%;
+      background: #f59e0b; color: #24170c;
+      display: grid; place-items: center; font-weight: 800; font-size: 1.1rem;
+    }
+    .pill {
+      background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.25);
+      color: #fff; padding: 0.45rem 0.85rem; border-radius: 999px; cursor: pointer; font-size: 0.86rem;
+      display: inline-flex; align-items: center; gap: 0.4rem;
+    }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #ef4444; display: inline-block; }
+    .dot.live { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+    .container { max-width: 1180px; margin: 1.5rem auto; padding: 0 1rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 1rem; box-shadow: 0 2px 8px rgba(36,23,12,0.04);
+      display: flex; flex-direction: column; justify-content: space-between; gap: 0.75rem;
+    }
+    .badge { display: inline-block; font-size: 0.76rem; padding: 0.15rem 0.55rem; border-radius: 999px; background: #fff3e6; color: var(--accent-dark); border: 1px solid var(--border); font-weight: 600; }
+    .price { font-weight: 700; font-size: 1.05rem; color: var(--accent-dark); }
+    button.btn {
+      background: var(--accent); color: #fff; border: none; border-radius: 8px;
+      padding: 0.55rem 0.9rem; cursor: pointer; font-weight: 600; font-size: 0.9rem;
+    }
+    button.btn:hover { background: var(--accent-dark); }
+    button.btn.secondary { background: #f3e8dc; color: var(--ink); }
+    button.btn.danger { background: #b91c1c; color: #fff; }
+    input, select, textarea {
+      width: 100%; padding: 0.55rem 0.7rem; border: 1px solid var(--border);
+      border-radius: 8px; background: #fff; color: var(--ink); margin-top: 0.25rem;
+    }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 1.25rem; margin-bottom: 1.25rem; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+    .tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; }
+    .tab { padding: 0.45rem 0.9rem; border-radius: 8px; border: 1px solid var(--border); background: #fff; cursor: pointer; font-weight: 600; }
+    .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+      display: none; place-items: center; padding: 1rem; z-index: 50;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal { background: #fff; border-radius: 14px; padding: 1.5rem; width: 100%; max-width: 420px; border: 1px solid var(--border); }
+    .toast {
+      position: fixed; bottom: 1rem; right: 1rem; background: #24170c; color: #fff;
+      padding: 0.75rem 1.05rem; border-radius: 10px; font-size: 0.9rem; display: none; z-index: 100;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+    }
+    .toast.show { display: block; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 0.55rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+    .flash-new { animation: flashRow 1.4s ease; }
+    @keyframes flashRow {
+      0% { background-color: #fef08a; }
+      100% { background-color: transparent; }
+    }
+    .banner-warn {
+      background: #fef3c7; border: 1px solid #f59e0b; color: #78350f;
+      padding: 0.75rem 1rem; border-radius: 10px; margin-bottom: 1rem; font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand" id="brandEmblem" title="Double-click for Staff/Owner Login">
+      <div class="emblem">HD</div>
+      <div>
+        <h1>Hanuman Dhaba OMS</h1>
+        <small id="sessionStatus">Guest View</small>
+      </div>
+    </div>
+    <div class="row">
+      <span class="pill"><span class="dot" id="liveDot"></span><span id="liveText">Connecting...</span></span>
+      <span id="tableInfo" class="pill">Table: Scan QR</span>
+      <button class="pill" id="soundToggleBtn" title="Toggle Order Alert Sound">Sound: ON</button>
+      <button class="pill" id="loginBtn">Staff Login</button>
+      <button class="pill" id="logoutBtn" style="display:none;">Logout</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div id="qrWarning" class="banner-warn" style="display:none;">
+      Order karne ke liye kisi table ka valid QR link kholein (ya Staff Login karke Tables &amp; QR tab se test link open karein).
+    </div>
+
+    <div id="ownerDashboard" class="panel" style="display:none;">
+      <div class="row" style="margin-bottom:0.75rem;">
+        <h2>Staff / Owner Live Console</h2>
+        <div class="tabs" style="margin:0;">
+          <button class="tab active" data-otab="orders">Live Orders (<span id="liveOrderCount">0</span>)</button>
+          <button class="tab" data-otab="menu">Menu</button>
+          <button class="tab" data-otab="tables">Tables &amp; QR</button>
+          <button class="tab" data-otab="reviews">Reviews</button>
+        </div>
+      </div>
+      <div id="ownerTabContent"></div>
+    </div>
+
+    <div class="panel">
+      <div class="row" style="margin-bottom:0.75rem;">
+        <h2>Menu</h2>
+        <div id="catFilters" class="tabs" style="margin:0;"></div>
+      </div>
+      <div id="menuGrid" class="grid"></div>
+    </div>
+
+    <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));">
+      <div class="panel">
+        <h3>Your Cart</h3>
+        <div id="cartItems" style="margin:0.75rem 0;">Cart is empty.</div>
+        <label>Special Instructions <input type="text" id="orderNotes" maxlength="200" placeholder="Less spicy, extra chutney..." /></label>
+        <div id="cartSummary" style="margin:0.75rem 0; font-size:0.92rem;"></div>
+        <button class="btn" id="placeOrderBtn">Place Order</button>
+      </div>
+
+      <div class="panel">
+        <h3>Live Table Order Status &amp; Feedback</h3>
+        <div id="guestOrders" style="margin:0.5rem 0 1rem;">No active table orders.</div>
+        <hr style="border:none;border-top:1px solid var(--border);margin:0.75rem 0;" />
+        <h4>Leave a Review</h4>
+        <label>Name <input type="text" id="revName" maxlength="40" placeholder="Your name" /></label>
+        <label>Rating (1-5) <select id="revStars"><option value="5">5 ★</option><option value="4">4 ★</option><option value="3">3 ★</option><option value="2">2 ★</option><option value="1">1 ★</option></select></label>
+        <label>Comment <textarea id="revComment" rows="2" maxlength="300" placeholder="How was the food?"></textarea></label>
+        <button class="btn secondary" style="margin-top:0.5rem;" id="sendReviewBtn">Submit Review</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="loginModal">
+    <div class="modal">
+      <h3>Staff / Owner PIN Login</h3>
+      <p style="font-size:0.88rem;color:var(--muted);margin:0.35rem 0 0.75rem;">Staff PIN: <strong>123456</strong></p>
+      <label>PIN <input type="password" id="pinInput" maxlength="64" placeholder="Enter PIN" /></label>
+      <div class="row" style="margin-top:1rem; justify-content:flex-end;">
+        <button class="btn secondary" id="closeModalBtn">Cancel</button>
+        <button class="btn" id="submitPinBtn">Login</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const tableNum = Number(params.get('table')) || null;
+    const tableKey = params.get('key') || '';
+    let state = { role: 'guest', menu: [], tables: [], orders: [], reviews: [] };
+    let cart = [];
+    let activeCat = 'All';
+    let ownerTab = 'orders';
+    let soundEnabled = true;
+    let lastHighlightedOrder = null;
+    let wsInstance = null;
+    let wsReconnectTimer = null;
+
+    const toast = msg => {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 3200);
+    };
+
+    function playChime() {
+      if (!soundEnabled) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(660, ctx.currentTime);
+        osc.frequency.setValueAtTime(880, ctx.currentTime + 0.14);
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.45);
+      } catch {}
+    }
+
+    document.getElementById('soundToggleBtn').onclick = () => {
+      soundEnabled = !soundEnabled;
+      document.getElementById('soundToggleBtn').textContent = `Sound: ${soundEnabled ? 'ON' : 'OFF'}`;
+      if (soundEnabled) playChime();
+    };
+
+    const api = (url, opts = {}) => fetch(url, {
+      ...opts,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-requested-with': 'dhaba',
+        ...(opts.headers || {})
+      }
+    }).then(async r => {
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Request failed');
+      return d;
+    });
+
+    function setLiveBadge(isLive, label) {
+      const dot = document.getElementById('liveDot');
+      const txt = document.getElementById('liveText');
+      dot.classList.toggle('live', isLive);
+      txt.textContent = label;
+    }
+
+    function handleIncomingState(nextState) {
+      const ev = nextState.event;
+      state = nextState;
+
+      if (ev && ev.type === 'NEW_ORDER') {
+        lastHighlightedOrder = ev.orderId;
+        if (state.role === 'owner') {
+          playChime();
+          toast(`New Order ${ev.orderId} from Table #${ev.tableId} (₹${ev.total})`);
+        }
+      } else if (ev && ev.type === 'ORDER_STATUS') {
+        lastHighlightedOrder = ev.orderId;
+        if (state.role === 'guest' && tableNum && ev.tableId === tableNum) {
+          playChime();
+          toast(`Order ${ev.orderId} is now: ${ev.status.toUpperCase()}`);
+        }
+      } else if (ev && ev.type === 'MENU_UPDATED') {
+        toast('Menu updated live');
+      }
+
+      renderAll();
+    }
+
+    function renderAll() {
+      const isOwner = state.role === 'owner';
+      document.getElementById('sessionStatus').textContent = isOwner ? 'Staff / Owner Logged In' : 'Guest View';
+      document.getElementById('loginBtn').style.display = isOwner ? 'none' : 'inline-block';
+      document.getElementById('logoutBtn').style.display = isOwner ? 'inline-block' : 'none';
+      document.getElementById('ownerDashboard').style.display = isOwner ? 'block' : 'none';
+      document.getElementById('tableInfo').textContent = tableNum ? `Table #${tableNum}` : 'Table: Scan QR';
+      document.getElementById('qrWarning').style.display = (!isOwner && (!tableNum || !tableKey)) ? 'block' : 'none';
+      document.getElementById('liveOrderCount').textContent = String(state.orders.filter(o => o.status !== 'completed').length);
+
+      renderCategories();
+      renderMenu();
+      renderCart();
+      renderGuestOrders();
+      if (isOwner) renderOwner();
+    }
+
+    function renderCategories() {
+      const cats = ['All', ...new Set(state.menu.map(d => d.category))];
+      const wrap = document.getElementById('catFilters');
+      wrap.innerHTML = '';
+      cats.forEach(c => {
+        const b = document.createElement('button');
+        b.className = 'tab' + (activeCat === c ? ' active' : '');
+        b.textContent = c;
+        b.onclick = () => { activeCat = c; renderCategories(); renderMenu(); };
+        wrap.appendChild(b);
+      });
+    }
+
+    function renderMenu() {
+      const grid = document.getElementById('menuGrid');
+      const list = activeCat === 'All' ? state.menu : state.menu.filter(d => d.category === activeCat);
+      grid.innerHTML = '';
+      list.forEach(d => {
+        const div = document.createElement('div');
+        div.className = 'card';
+        div.innerHTML = `
+          <div>
+            <div class="row"><span class="badge">${d.diet.toUpperCase()} · ${d.category}</span><span class="price">₹${d.price}</span></div>
+            <h3 style="margin-top:0.5rem;">${d.badge || ''} ${d.name}</h3>
+            <p style="font-size:0.86rem;color:var(--muted);margin-top:0.25rem;">${d.desc}</p>
+          </div>
+          <button class="btn" ${!d.available ? 'disabled style="opacity:0.5;cursor:not-allowed;"' : ''}>
+            ${d.available ? 'Add to Cart' : 'Sold Out'}
+          </button>`;
+        if (d.available) {
+          div.querySelector('button').onclick = () => {
+            const ex = cart.find(x => x.dishId === d.id);
+            if (ex) ex.qty += 1; else cart.push({ dishId: d.id, name: d.name, price: d.price, qty: 1 });
+            renderCart();
+            toast(`${d.name} added`);
+          };
+        }
+        grid.appendChild(div);
+      });
+    }
+
+    function renderCart() {
+      const box = document.getElementById('cartItems');
+      const sum = document.getElementById('cartSummary');
+      if (!cart.length) {
+        box.innerHTML = 'Cart is empty.';
+        sum.innerHTML = '';
+        return;
+      }
+      box.innerHTML = cart.map((i, idx) => `
+        <div class="row" style="margin-bottom:0.4rem;">
+          <span>${i.name} × ${i.qty} (₹${i.price * i.qty})</span>
+          <button class="btn secondary" style="padding:0.2rem 0.5rem;" data-rem="${idx}">-</button>
+        </div>`).join('');
+      box.querySelectorAll('[data-rem]').forEach(btn => {
+        btn.onclick = () => {
+          const idx = Number(btn.dataset.rem);
+          if (cart[idx].qty > 1) cart[idx].qty -= 1; else cart.splice(idx, 1);
+          renderCart();
+        };
+      });
+      const sub = cart.reduce((s, i) => s + i.price * i.qty, 0);
+      const gst = Number((sub * 0.05).toFixed(2));
+      sum.innerHTML = `Subtotal: ₹${sub} · GST (5%): ₹${gst} · <strong>Total: ₹${(sub + gst).toFixed(2)}</strong>`;
+    }
+
+    function renderGuestOrders() {
+      const el = document.getElementById('guestOrders');
+      if (!state.orders.length) { el.textContent = 'No active table orders.'; return; }
+      el.innerHTML = state.orders.map(o => `
+        <div class="${o.id === lastHighlightedOrder ? 'flash-new' : ''}" style="padding:0.55rem 0.35rem;border-bottom:1px solid var(--border);font-size:0.88rem;">
+          <div class="row">
+            <strong>${o.id}</strong>
+            <span class="badge">${o.status.toUpperCase()}</span>
+          </div>
+          <div style="color:var(--muted);margin-top:0.2rem;">${o.items.map(i => `${i.name}×${i.qty}`).join(', ')} · <strong>₹${o.total}</strong> (${o.createdAt})</div>
+        </div>`).join('');
+    }
+
+    function renderOwner() {
+      const wrap = document.getElementById('ownerTabContent');
+      if (ownerTab === 'orders') {
+        if (!state.orders.length) {
+          wrap.innerHTML = '<p style="color:var(--muted);">Abhi koi order nahi aaya hai. Jaise hi customer order karega, yahan live dikhega.</p>';
+          return;
+        }
+        wrap.innerHTML = `<table><thead><tr><th>ID</th><th>Table</th><th>Items &amp; Notes</th><th>Total</th><th>Status</th><th>Update</th></tr></thead><tbody>` +
+          state.orders.map(o => `
+            <tr class="${o.id === lastHighlightedOrder ? 'flash-new' : ''}">
+              <td><strong>${o.id}</strong><br><small style="color:var(--muted);">${o.createdAt}</small></td>
+              <td><strong>T#${o.tableId}</strong></td>
+              <td>${o.items.map(i => `${i.name}×${i.qty}`).join(', ')}${o.notes ? `<br><small style="color:var(--warn);">Note: ${o.notes}</small>` : ''}</td>
+              <td><strong>₹${o.total}</strong></td>
+              <td><span class="badge">${o.status.toUpperCase()}</span></td>
+              <td>
+                <select data-ostatus="${o.id}" style="width:auto;margin:0;">
+                  ${['new','cooking','ready','served','completed'].map(s => `<option value="${s}" ${o.status===s?'selected':''}>${s}</option>`).join('')}
+                </select>
+              </td>
+            </tr>`).join('') + `</tbody></table>`;
+        wrap.querySelectorAll('[data-ostatus]').forEach(sel => {
+          sel.onchange = () => api(`/api/owner/orders/${sel.dataset.ostatus}/status`, {
+            method: 'POST', body: JSON.stringify({ status: sel.value })
+          }).then(() => toast('Status synced live')).catch(e => toast(e.message));
+        });
+      } else if (ownerTab === 'menu') {
+        wrap.innerHTML = `
+          <form id="addDishForm" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:1rem;">
+            <input name="name" placeholder="Dish name" required />
+            <input name="price" type="number" placeholder="Price ₹" required />
+            <select name="category">
+              <option>Thalis</option><option>Main Course</option><option>Tandoor &amp; Breads</option><option>Starters &amp; Chaat</option><option>Beverages &amp; Sweets</option>
+            </select>
+            <select name="diet"><option value="veg">veg</option><option value="jain">jain</option></select>
+            <input name="desc" placeholder="Short description" required />
+            <button class="btn" type="submit">Add Dish</button>
+          </form>
+          <table><thead><tr><th>Dish</th><th>Category</th><th>Price</th><th>Status</th><th>Actions</th></tr></thead><tbody>` +
+          state.menu.map(d => `
+            <tr>
+              <td>${d.name}</td><td>${d.category}</td><td>₹${d.price}</td>
+              <td>${d.available ? 'Available' : 'Sold Out'}</td>
+              <td class="row">
+                <button class="btn secondary" data-toggle="${d.id}">${d.available ? 'Mark Sold Out' : 'Enable'}</button>
+                <button class="btn danger" data-del="${d.id}">Delete</button>
+              </td>
+            </tr>`).join('') + `</tbody></table>`;
+        document.getElementById('addDishForm').onsubmit = e => {
+          e.preventDefault();
+          const f = new FormData(e.target);
+          api('/api/owner/menu', { method: 'POST', body: JSON.stringify(Object.fromEntries(f)) })
+            .then(() => { e.target.reset(); toast('Dish added'); }).catch(err => toast(err.message));
+        };
+        wrap.querySelectorAll('[data-toggle]').forEach(b => b.onclick = () => api(`/api/owner/menu/${b.dataset.toggle}/toggle`, { method: 'POST' }).catch(e => toast(e.message)));
+        wrap.querySelectorAll('[data-del]').forEach(b => b.onclick = () => api(`/api/owner/menu/${b.dataset.del}`, { method: 'DELETE' }).catch(e => toast(e.message)));
+      } else if (ownerTab === 'tables') {
+        wrap.innerHTML = `<table><thead><tr><th>Table</th><th>Status</th><th>Customer QR Link</th><th>Actions</th></tr></thead><tbody>` +
+          state.tables.map(t => {
+            const url = `${location.origin}/?table=${t.id}&key=${t.key || ''}`;
+            return `<tr>
+              <td><strong>Table #${t.id}</strong></td>
+              <td>${t.enabled ? 'Enabled' : 'Disabled'}</td>
+              <td style="font-size:0.8rem;word-break:break-all;">${t.key ? `<a href="${url}" target="_blank">${url}</a>` : '—'}</td>
+              <td class="row">
+                <button class="btn secondary" data-ten="${t.id}" data-en="${!t.enabled}">${t.enabled ? 'Disable' : 'Enable'}</button>
+                <button class="btn" data-rot="${t.id}">New QR Key</button>
+              </td>
+            </tr>`;
+          }).join('') + `</tbody></table>`;
+        wrap.querySelectorAll('[data-ten]').forEach(b => b.onclick = () => api(`/api/owner/tables/${b.dataset.ten}/enabled`, { method: 'POST', body: JSON.stringify({ enabled: b.dataset.en === 'true' }) }).catch(e => toast(e.message)));
+        wrap.querySelectorAll('[data-rot]').forEach(b => b.onclick = () => api(`/api/owner/tables/${b.dataset.rot}/rotate-key`, { method: 'POST' }).then(() => toast('QR rotated')).catch(e => toast(e.message)));
+      } else {
+        wrap.innerHTML = state.reviews.length
+          ? state.reviews.map(r => `<div style="padding:0.5rem 0;border-bottom:1px solid var(--border);"><strong>${r.guestName}</strong> (T#${r.tableId || '-'}) · ★${r.taste} — ${r.comment}</div>`).join('')
+          : 'No reviews yet.';
+      }
+    }
+
+    document.querySelectorAll('[data-otab]').forEach(b => {
+      b.onclick = () => {
+        document.querySelectorAll('[data-otab]').forEach(x => x.classList.remove('active'));
+        b.classList.add('active');
+        ownerTab = b.dataset.otab;
+        renderOwner();
+      };
+    });
+
+    const openLogin = () => { document.getElementById('loginModal').classList.add('open'); document.getElementById('pinInput').focus(); };
+    const closeLogin = () => document.getElementById('loginModal').classList.remove('open');
+    document.getElementById('loginBtn').onclick = openLogin;
+    document.getElementById('brandEmblem').ondblclick = openLogin;
+    document.getElementById('closeModalBtn').onclick = closeLogin;
+    document.getElementById('pinInput').onkeydown = e => { if (e.key === 'Enter') document.getElementById('submitPinBtn').click(); };
+
+    document.getElementById('submitPinBtn').onclick = () => {
+      const pin = document.getElementById('pinInput').value;
+      api('/api/login', { method: 'POST', body: JSON.stringify({ pin }) })
+        .then(() => {
+          document.getElementById('pinInput').value = '';
+          closeLogin();
+          toast('Staff logged in (Live Sync Active)');
+          fetchState();
+          connectWS(true); // Re-upgrade WS with owner session cookie
+        })
+        .catch(e => toast(e.message));
+    };
+
+    document.getElementById('logoutBtn').onclick = () => api('/api/logout', { method: 'POST' }).then(() => {
+      toast('Logged out');
+      fetchState();
+      connectWS(true);
+    });
+
+    document.getElementById('placeOrderBtn').onclick = () => {
+      api('/api/orders', {
+        method: 'POST',
+        body: JSON.stringify({ table: tableNum, key: tableKey, items: cart, notes: document.getElementById('orderNotes').value })
+      }).then(d => {
+        cart = [];
+        document.getElementById('orderNotes').value = '';
+        renderCart();
+        toast(`Order ${d.order.id} sent live!`);
+      }).catch(e => toast(e.message));
+    };
+
+    document.getElementById('sendReviewBtn').onclick = () => {
+      const stars = Number(document.getElementById('revStars').value);
+      api('/api/reviews', {
+        method: 'POST',
+        body: JSON.stringify({
+          table: tableNum, key: tableKey,
+          guestName: document.getElementById('revName').value,
+          taste: stars, service: stars, ambiance: stars,
+          comment: document.getElementById('revComment').value
+        })
+      }).then(() => { document.getElementById('revComment').value = ''; toast('Thank you for your feedback!'); })
+        .catch(e => toast(e.message));
+    };
+
+    function fetchState() {
+      const q = new URLSearchParams();
+      if (tableNum) q.set('table', String(tableNum));
+      if (tableKey) q.set('key', tableKey);
+      return fetch('/api/state?' + q.toString()).then(r => r.json()).then(d => { state = d; renderAll(); });
+    }
+
+    function connectWS(forceRestart = false) {
+      clearTimeout(wsReconnectTimer);
+      if (forceRestart && wsInstance) {
+        try { wsInstance.onclose = null; wsInstance.close(); } catch {}
+      }
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const q = new URLSearchParams();
+      if (tableNum) q.set('table', String(tableNum));
+      if (tableKey) q.set('key', tableKey);
+      const ws = new WebSocket(`${proto}//${location.host}/ws?` + q.toString());
+      wsInstance = ws;
+
+      ws.onopen = () => setLiveBadge(true, 'Live Sync ON');
+      ws.onmessage = ev => {
+        try { handleIncomingState(JSON.parse(ev.data)); } catch {}
+      };
+      ws.onerror = () => setLiveBadge(false, 'Reconnecting...');
+      ws.onclose = () => {
+        setLiveBadge(false, 'Reconnecting...');
+        wsReconnectTimer = setTimeout(() => connectWS(false), 1500);
+      };
+    }
+
+    // Fallback sync on tab focus
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) fetchState();
+    });
+
+    if (params.get('staff') === '1') openLogin();
+    fetchState();
+    connectWS();
+  </script>
+</body>
+</html>
